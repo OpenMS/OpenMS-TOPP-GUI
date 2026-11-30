@@ -7,22 +7,26 @@ name: "Nightly"
 # requests of this repository use.
 #
 # Triggers:
-#  - schedule: after the nightly of OpenMS (its update_nightly workflow starts at
-#    01:07 UTC and its release workflow publishes the installers about an hour
-#    later).
-#  - repository_dispatch, event type 'openms-core-nightly': OpenMS can start this
-#    workflow at the end of its nightly release workflow, e.g.
+#  - schedule: the source build and tests against OpenMS develop (job 'test'), which
+#    also refreshes the cached core of the pull requests.
+#  - repository_dispatch, event type 'openms-core-nightly': sent by the release
+#    workflow of OpenMS (job trigger-gui-nightly) once it has uploaded the OpenMS
+#    nightly installers, and only then. This builds and deploys the nightly
+#    installers of the GUI layer (release.yml) on top of them. OpenMS makes no
+#    nightly on a day without a new commit on develop, or when its release fails;
+#    the GUI then makes none either, instead of waiting for an archive folder that
+#    never appears. To send it by hand:
 #      gh api repos/OpenMS/OpenMS-TOPP-GUI/dispatches \
 #        -f event_type=openms-core-nightly
-#    with a token that may dispatch workflows in this repository. client_payload.ref
-#    (optional, e.g. -f 'client_payload[ref]=develop') is the OpenMS branch, tag or
-#    commit to build (default: develop). Only a build of develop is the cached core
-#    of the pull requests; a commit gets a cache entry of its own and a full version
-#    string without a branch name.
-#  - workflow_dispatch.
-#
-# Automatic runs build and deploy the nightly installers (release.yml) on top of
-# the OpenMS nightly installers of the same day. Manual runs can opt in below.
+#    with a token that may dispatch workflows in this repository. OpenMS sends
+#    client_payload.version, the date YYYY.MM.DD of its nightly (default: the date of
+#    this run): the installers are built on that folder of the archive and uploaded
+#    next to it, also when the run starts after midnight UTC. An optional
+#    client_payload.ref (e.g. -f 'client_payload[ref]=develop') also runs the
+#    source build and tests against that OpenMS branch, tag or commit. Only a build
+#    of develop is the cached core of the pull requests; a commit gets a cache entry
+#    of its own and a full version string without a branch name.
+#  - workflow_dispatch: the source build and tests; the installers only if asked.
 on:
   schedule:
     - cron: "23 4 * * *"
@@ -42,13 +46,19 @@ on:
 permissions:
   contents: read
 
+# One run of each kind at a time, the next one waiting: the source builds (they refresh
+# the cached core) and the installer-only dispatches. One group for both would let a
+# waiting run of the one kind replace a waiting run of the other (GitHub keeps one
+# pending run per group), and that day's test or installers would be lost.
 concurrency:
-  group: nightly-openms-core
+  group: nightly-openms-core-${{ (github.event_name == 'repository_dispatch' && !github.event.client_payload.ref) && 'installers' || 'test' }}
   cancel-in-progress: false
 
 jobs:
   test:
     name: "Test against OpenMS ${{ inputs.core_ref || github.event.client_payload.ref || 'develop' }}"
+    # the dispatch from the OpenMS release is for the installers; the schedule tests develop
+    if: ${{ github.event_name != 'repository_dispatch' || github.event.client_payload.ref }}
     uses: ./.github/workflows/test.yml
     with:
       core_mode: source
@@ -58,10 +68,12 @@ jobs:
 
   installers:
     name: "Nightly Installers"
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.installers }}
+    # only on top of OpenMS nightly installers that exist (see Triggers above)
+    if: ${{ github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.installers) }}
     uses: ./.github/workflows/release.yml
     permissions:
       contents: write
     with:
       deploy: true
+      core_version: ${{ github.event.client_payload.version || '' }}
     secrets: inherit
