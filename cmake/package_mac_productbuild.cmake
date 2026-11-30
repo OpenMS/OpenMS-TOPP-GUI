@@ -102,24 +102,16 @@ set(_openms_fix "${OPENMS_HOST_DIRECTORY}/cmake/MacOSX/fix_dependencies.rb")
 if("${CPACK_BUNDLE_APPLE_CERT_APP}" STREQUAL "-")
   set(_openms_codesign_timestamp "")
 else()
-  set(_openms_codesign_timestamp "--timestamp")
+  set(_openms_codesign_timestamp "TIMESTAMP")
 endif()
-## codesign every file under <dir> (no symbolic links) with the identifier <prefix>.<file name>
+## codesign what <dir> holds, with the identifiers <prefix>.<name>: the frameworks as bundles,
+## every other file on its own (openms_gui_codesign_dir in cmake/MacOSX/codesign.cmake)
 macro(_openms_gui_sign_files _dir _id_prefix _component)
   install(CODE "
-    file(GLOB_RECURSE _sign_files LIST_DIRECTORIES false \"\${CMAKE_INSTALL_PREFIX}/${_dir}/*\")
-    foreach(_sign_file IN LISTS _sign_files)
-      if(IS_SYMLINK \"\${_sign_file}\")
-        continue()
-      endif()
-      get_filename_component(_sign_name \"\${_sign_file}\" NAME)
-      execute_process(COMMAND codesign --force --options runtime ${_openms_codesign_timestamp} -i ${_id_prefix}.\${_sign_name} --sign \"${CPACK_BUNDLE_APPLE_CERT_APP}\" \"\${_sign_file}\"
-                      RESULT_VARIABLE _sign_result OUTPUT_VARIABLE _sign_out ERROR_VARIABLE _sign_out)
-      message(STATUS \"\${_sign_out}\")
-      if(NOT _sign_result EQUAL 0)
-        message(FATAL_ERROR \"codesign failed for \${_sign_file} (\${_sign_result})\")
-      endif()
-    endforeach()"
+    include(\"${OPENMS_HOST_DIRECTORY}/cmake/MacOSX/codesign.cmake\")
+    openms_gui_codesign_dir(\"\${CMAKE_INSTALL_PREFIX}/${_dir}\"
+                            IDENTITY \"${CPACK_BUNDLE_APPLE_CERT_APP}\"
+                            IDENTIFIER_PREFIX ${_id_prefix} ${_openms_codesign_timestamp})"
     COMPONENT ${_component})
 endmacro()
 ## fix_dependencies.rb <args>; fails the installation when the script fails (a function:
