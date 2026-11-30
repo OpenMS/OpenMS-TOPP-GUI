@@ -88,17 +88,15 @@ endif()" COMPONENT ${OPENMS_GUI_APPLICATIONS_COMPONENT})
 		## The identity is CPACK_BUNDLE_APPLE_CERT_APP (the top-level CMakeLists.txt; '-' signs ad hoc).
 		## It has to be unique and present in an unlocked keychain of the search list. A secure
 		## timestamp is only requested for a real identity (ad hoc signatures cannot have one).
+		## A failed codesign is tried again and reported with its output (cmake/MacOSX/codesign.cmake).
 		if("${CPACK_BUNDLE_APPLE_CERT_APP}" STREQUAL "-")
 			set(_codesign_timestamp "")
 		else()
-			set(_codesign_timestamp "--timestamp")
+			set(_codesign_timestamp "TIMESTAMP")
 		endif()
 		install(CODE "
-execute_process(COMMAND codesign --deep --force --options runtime ${_codesign_timestamp} --sign \"${CPACK_BUNDLE_APPLE_CERT_APP}\" -i de.openms.${_name} \${CMAKE_INSTALL_PREFIX}/${_name}.app RESULT_VARIABLE sign_result OUTPUT_VARIABLE sign_out ERROR_VARIABLE sign_out)
-message(STATUS \"\${sign_out}\")
-if(NOT sign_result EQUAL 0)
-  message(FATAL_ERROR \"codesign failed for ${_name}.app (\${sign_result})\")
-endif()
+include(\"${OPENMS_HOST_DIRECTORY}/cmake/MacOSX/codesign.cmake\")
+openms_gui_codesign(\"\${CMAKE_INSTALL_PREFIX}/${_name}.app\" IDENTITY \"${CPACK_BUNDLE_APPLE_CERT_APP}\" IDENTIFIER de.openms.${_name} ${_codesign_timestamp} OPTIONS --deep)
 execute_process(COMMAND codesign -dv \${CMAKE_INSTALL_PREFIX}/${_name}.app OUTPUT_VARIABLE sign_check_out ERROR_VARIABLE sign_check_out)
 message(STATUS \"\${sign_check_out}\")" COMPONENT ${OPENMS_GUI_APPLICATIONS_COMPONENT})
 		unset(_codesign_timestamp)
