@@ -10,7 +10,9 @@ name: "Release"
 # tag of this repository, otherwise the branch nightly (the commit of today's
 # OpenMS nightly installers), unless the input core_ref says otherwise. The smoke
 # test takes the OpenMS installer of the same version from the archive server
-# (release/X.Y.Z, or nightly/<date of this run>).
+# (release/X.Y.Z, or nightly/<date>). The date is the input core_version when given
+# (nightly.yml passes the date of the OpenMS nightly that started it), otherwise the
+# date of this run.
 on:
   workflow_dispatch:
     inputs:
@@ -29,6 +31,10 @@ on:
         description: "Where the OpenMS core comes from: source, sdk, or empty for the default of the openms-core action"
         type: string
         default: ""
+      core_version:
+        description: "Nightly builds: the date YYYY.MM.DD of the OpenMS nightly to build on (default: today)"
+        type: string
+        default: ""
   # used by nightly.yml for the nightly installers
   workflow_call:
     inputs:
@@ -39,6 +45,9 @@ on:
         type: string
         default: ""
       core_mode:
+        type: string
+        default: ""
+      core_version:
         type: string
         default: ""
   push:
@@ -54,8 +63,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       has_version: ${{ steps.version.outputs.has_version }}
-      version: ${{ steps.version.outputs.version }}
-      version_name: ${{ steps.version.outputs.name }}
+      version: ${{ steps.nightly.outputs.version || steps.version.outputs.version }}
+      version_name: ${{ steps.nightly.outputs.name || steps.version.outputs.name }}
       version_type: ${{ steps.version.outputs.type }}
       core_ref: ${{ steps.core.outputs.ref }}
       core_channel: ${{ steps.core.outputs.channel }}
@@ -69,6 +78,29 @@ jobs:
       - name: Parse the Version Number
         id: version
         uses: ./.github/actions/version
+
+      # The folder nightly/<date> of the OpenMS nightly that started this run. The date of
+      # this run would name the next day's folder after midnight UTC, which does not exist yet.
+      - name: Take the Date of the OpenMS Nightly
+        id: nightly
+        if: inputs.core_version != ''
+        shell: bash
+        env:
+          CORE_VERSION: ${{ inputs.core_version }}
+          TYPE: ${{ steps.version.outputs.type }}
+        run: |
+          if [[ ! "$CORE_VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ ]]; then
+            echo >&2 "ERROR: core_version '$CORE_VERSION' is not a nightly date YYYY.MM.DD"
+            exit 1
+          fi
+          if [[ "$TYPE" != nightly ]]; then
+            echo >&2 "ERROR: core_version is for nightly builds, this is a build of type '$TYPE'"
+            exit 1
+          fi
+          {
+            echo "version=$CORE_VERSION"
+            echo "name=nightly-$CORE_VERSION"
+          } | tee -a "$GITHUB_OUTPUT"
 
       - name: Choose the OpenMS Core
         id: core

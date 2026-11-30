@@ -18,7 +18,10 @@ name: "Nightly"
 #    never appears. To send it by hand:
 #      gh api repos/OpenMS/OpenMS-TOPP-GUI/dispatches \
 #        -f event_type=openms-core-nightly
-#    with a token that may dispatch workflows in this repository. An optional
+#    with a token that may dispatch workflows in this repository. OpenMS sends
+#    client_payload.version, the date YYYY.MM.DD of its nightly (default: the date of
+#    this run): the installers are built on that folder of the archive and uploaded
+#    next to it, also when the run starts after midnight UTC. An optional
 #    client_payload.ref (e.g. -f 'client_payload[ref]=develop') also runs the
 #    source build and tests against that OpenMS branch, tag or commit. Only a build
 #    of develop is the cached core of the pull requests; a commit gets a cache entry
@@ -43,8 +46,12 @@ on:
 permissions:
   contents: read
 
+# One run of each kind at a time, the next one waiting: the source builds (they refresh
+# the cached core) and the installer-only dispatches. One group for both would let a
+# waiting run of the one kind replace a waiting run of the other (GitHub keeps one
+# pending run per group), and that day's test or installers would be lost.
 concurrency:
-  group: nightly-openms-core
+  group: nightly-openms-core-${{ (github.event_name == 'repository_dispatch' && !github.event.client_payload.ref) && 'installers' || 'test' }}
   cancel-in-progress: false
 
 jobs:
@@ -68,4 +75,5 @@ jobs:
       contents: write
     with:
       deploy: true
+      core_version: ${{ github.event.client_payload.version || '' }}
     secrets: inherit
