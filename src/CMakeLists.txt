@@ -18,17 +18,14 @@ add_subdirectory(openms_gui)
 
 #------------------------------------------------------------------------------
 # The tool registry of the GUI layer, OpenMS-GUI.tsv, generated from the
-# openms_topp_tool() declarations of src/openms_gui. It is installed into
-# share/OpenMS/TOOLS next to the registry of the OpenMS core (OpenMS.tsv);
-# ToolHandler reads every *.tsv it finds there. That directory holds registry
-# files and nothing else.
+# openms_topp_tool() declarations of src/openms_gui. It is installed next to the
+# registry of the OpenMS core (OpenMS.tsv), into the directory that OpenMS
+# installation keeps its registries in (share/OpenMS/TOOLS by default;
+# OPENMS_TOOL_REGISTRY_DESTINATION of its CMake package); ToolHandler reads every
+# *.tsv it finds there. That directory holds registry files and nothing else.
 #------------------------------------------------------------------------------
 openms_write_tool_registry("${OPENMS_TOOL_REGISTRY_BUILD_FILE}")
-install(FILES "${OPENMS_TOOL_REGISTRY_BUILD_FILE}"
-  DESTINATION ${INSTALL_SHARE_DIR}/TOOLS
-  COMPONENT ${OPENMS_GUI_APPLICATIONS_COMPONENT}
-  PERMISSIONS OWNER_WRITE OWNER_READ GROUP_READ WORLD_READ
-)
+openms_install_tool_registry("${OPENMS_TOOL_REGISTRY_BUILD_FILE}" COMPONENT ${OPENMS_GUI_APPLICATIONS_COMPONENT})
 
 #------------------------------------------------------------------------------
 # Desktop integration (Linux). The GUI layer installs no other shared data: the style
