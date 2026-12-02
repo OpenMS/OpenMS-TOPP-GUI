@@ -113,7 +113,9 @@ include(${PROJECT_SOURCE_DIR}/cmake/install_macros.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/doc_macros.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/add_library_macros.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/export_macros.cmake)
-include(${PROJECT_SOURCE_DIR}/cmake/topp_tool_macros.cmake)
+## The TOPP tool macros (openms_topp_tool(), openms_write_tool_registry(),
+## openms_install_tool_registry()) come with the CLI layer of the OpenMS CMake package
+## (cmake/find_openms.cmake).
 
 #------------------------------------------------------------------------------
 # Package type

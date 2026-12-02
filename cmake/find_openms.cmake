@@ -9,7 +9,10 @@
 #------------------------------------------------------------------------------
 # The dependencies of the GUI layer:
 #   - the installed OpenMS core with its CLI layer (OpenMS::OpenMS, OpenMS::OpenMS_CLI),
-#     of exactly the version of this repository: the GUI is compiled against its headers
+#     of exactly the version of this repository: the GUI is compiled against its headers,
+#     and the TOPP tool macros of that layer (OpenMSToolMacros.cmake: openms_topp_tool(),
+#     openms_write_tool_registry(), openms_install_tool_registry()) register the GUI TOPP
+#     tools
 #   - Qt 6
 # Point CMAKE_PREFIX_PATH (or OpenMS_DIR) at the OpenMS installation, e.g. the OpenMS SDK.
 #------------------------------------------------------------------------------
@@ -18,6 +21,15 @@
 ## (OpenMS::OpenMS_GUI) as well; this build provides that target itself.
 set(OpenMS_IGNORE_GUI_LAYER TRUE)
 find_package(OpenMS ${OPENMS_PACKAGE_VERSION} EXACT CONFIG REQUIRED COMPONENTS CLI)
+foreach(_command IN ITEMS openms_reset_topp_tools openms_topp_tool openms_write_tool_registry
+                          openms_install_tool_registry)
+  if(NOT COMMAND ${_command})
+    message(FATAL_ERROR "The OpenMS CMake package in ${OpenMS_DIR} does not provide the TOPP tool macros "
+            "(OpenMSToolMacros.cmake, ${_command}()), which register the GUI TOPP tools with ToolHandler. "
+            "Build against an OpenMS that installs them with its CLI layer (OpenMS/OpenMS#11042 and later).")
+  endif()
+endforeach()
+unset(_command)
 
 ## A core from before the split may have been built with its own GUI library. Its
 ## imported OpenMS::OpenMS_GUI would clash with the library built here, and its installed
