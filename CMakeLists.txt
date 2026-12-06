@@ -113,7 +113,6 @@ include(${PROJECT_SOURCE_DIR}/cmake/install_macros.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/doc_macros.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/add_library_macros.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/export_macros.cmake)
-include(${PROJECT_SOURCE_DIR}/cmake/topp_tool_macros.cmake)
 
 #------------------------------------------------------------------------------
 # Package type

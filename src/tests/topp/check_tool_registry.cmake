@@ -12,7 +12,7 @@ cmake_minimum_required(VERSION 3.24 FATAL_ERROR)
 
 ### Checks the generated TOPP tool registry.
 ###
-### The registry is written by openms_write_tool_registry() (cmake/topp_tool_macros.cmake) from
+### The registry is written by openms_write_tool_registry() (the TOPP tool macros of OpenMS) from
 ### the same openms_topp_tool() declarations that produce the executables, so the registry and
 ### the build cannot describe different sets of tools; that is the point of generating it and
 ### there is nothing to cross-check. What generating it does not rule out is the generator

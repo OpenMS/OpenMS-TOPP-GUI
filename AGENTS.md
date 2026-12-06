@@ -86,7 +86,8 @@ OpenMS-TOPP-GUI/
 - Export set `OpenMSGUITargets`, CMake package `OpenMSGUI` (`cmake/OpenMSGUIConfig.cmake.in`), install components
   `library_gui`, `OpenMS_GUI_headers`, `cmake_gui`, `GUIApplications`, `Dependencies`, `doc_gui`.
 - A new TOPP tool that needs Qt goes into `GUI_TOPP_TOOLS` in `src/openms_gui/CMakeLists.txt` (declared with
-  `openms_topp_tool()`, which writes it into `OpenMS-GUI.tsv`).
+  `openms_topp_tool()`, which writes it into `OpenMS-GUI.tsv`). The TOPP tool macros come from the
+  OpenMS CMake package (`OpenMSToolMacros.cmake`, included by `find_package(OpenMS COMPONENTS CLI)`).
 
 **Required dependencies:** OpenMS (same version, core + CLI layer), Qt 6.1+ (Core, Gui, Widgets, Svg,
 OpenGLWidgets; PrintSupport on macOS; WebEngineWidgets optional).
