@@ -19,6 +19,15 @@
 set(OpenMS_IGNORE_GUI_LAYER TRUE)
 find_package(OpenMS ${OPENMS_PACKAGE_VERSION} EXACT CONFIG REQUIRED COMPONENTS CLI)
 
+## The CLI component includes the TOPP tool macros of OpenMS (OpenMSToolMacros.cmake:
+## openms_reset_topp_tools(), openms_topp_tool(), openms_write_tool_registry()), with which
+## src/CMakeLists.txt declares the GUI TOPP tools and writes their registry OpenMS-GUI.tsv.
+if(NOT COMMAND openms_topp_tool)
+  message(FATAL_ERROR "The OpenMS installation in ${OpenMS_DIR} does not provide the TOPP tool macros "
+          "(OpenMSToolMacros.cmake, install component cmake_cli). Use an OpenMS installation that "
+          "includes them, e.g. a current OpenMS SDK.")
+endif()
+
 ## A core from before the split may have been built with its own GUI library. Its
 ## imported OpenMS::OpenMS_GUI would clash with the library built here, and its installed
 ## headers would compete with those of this source tree.
