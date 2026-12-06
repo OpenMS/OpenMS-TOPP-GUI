@@ -58,7 +58,6 @@ OpenMS-TOPP-GUI/
 │   │   │   └── APPLICATIONS/GUITOOLS/  # main() of TOPPView, TOPPAS, INIFileEditor, ExecutePipeline,
 │   │   │                               # ImageCreator (+ their doxygen tool pages, icons, mac bundle data)
 │   │   └── includes.cmake          # source and header lists
-│   ├── testframework/              # vendored copy of the OpenMS test framework (not installed)
 │   └── tests/
 │       ├── class_tests/openms_gui/ # GUI class tests (Qt TestLib)
 │       ├── topp/                   # tests of ExecutePipeline / ImageCreator
