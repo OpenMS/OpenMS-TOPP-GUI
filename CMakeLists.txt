@@ -78,11 +78,9 @@ set(OPENMS_HOST_DIRECTORY "${PROJECT_SOURCE_DIR}")
 set(OPENMS_HOST_BINARY_DIRECTORY "${PROJECT_BINARY_DIR}")
 
 #------------------------------------------------------------------------------
-# Compiler checks and flags
+# Compiler (the minimum versions and the flags of OpenMS come with its CMake package,
+# cmake/find_openms.cmake)
 #------------------------------------------------------------------------------
-include(cmake/min_compiler_versions.cmake)
-include(cmake/compiler_flags.cmake)
-
 if (NOT CMAKE_CXX_VISIBILITY_PRESET)
   set(CMAKE_CXX_VISIBILITY_PRESET "hidden")
 endif()
@@ -100,7 +98,6 @@ if(ENABLE_IPO)
 endif()
 
 option(ADDRESS_SANITIZER "Enable AddressSanitizer mode (quite slow)." OFF)
-include(${PROJECT_SOURCE_DIR}/cmake/AddressSanitizer.cmake)
 
 # we build shared libraries
 set(BUILD_SHARED_LIBS true)
