@@ -181,6 +181,23 @@ jobs:
           ssh_port: ${{ secrets.ARCHIVE_RRSYNC_PORT }}
           ssh_user: ${{ secrets.ARCHIVE_RRSYNC_USER }}
 
+      # The OpenMS installer has the tag file of its documentation (the SDK has none). The
+      # location '../html' is relative to html-gui: the OpenMS documentation of the same
+      # folder on the archive server, and share/doc/html of an installation.
+      - name: Find the Tag File of the Core Documentation
+        id: tagfile
+        shell: bash
+        env:
+          INSTALL_DIR: ${{ steps.core.outputs.install_dir }}
+        run: |
+          tagfile="$INSTALL_DIR/share/doc/OpenMS.tag"
+          if [[ -n "$INSTALL_DIR" && -f "$tagfile" ]]; then
+            echo "cmake_args=-DOPENMS_DOXYGEN_TAGFILE=$tagfile=../html" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No $tagfile: the GUI documentation is built without links into the OpenMS documentation."
+            echo "cmake_args=" >>"$GITHUB_OUTPUT"
+          fi
+
       - name: Build and Test the GUI Layer
         id: build
         uses: ./.github/actions/build
@@ -191,7 +208,9 @@ jobs:
           examples_dir: ${{ steps.core.outputs.examples_dir }}
           core_version_fullstring: ${{ steps.core.outputs.version_fullstring }}
           # the packages include the documentation of the GUI tools (component doc_gui)
-          cmake_args: -DENABLE_DOCS=ON
+          cmake_args: |
+            -DENABLE_DOCS=ON
+            ${{ steps.tagfile.outputs.cmake_args }}
 
       # A failure here does not stop the release: the packages are then made without
       # the documentation (component doc_gui installs only what was built).
