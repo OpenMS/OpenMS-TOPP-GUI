@@ -16,12 +16,15 @@ bin/OpenMS.dll that exists (symbolic links resolved). The identity is fixed when
 library is linked, so the SDK and the installer of one build of OpenMS give the same
 one, and two builds (two runs of the same day with the same version string) different
 ones:
-  ELF      the GNU build ID (as tools/ci/payload.py check-core uses on Linux)
+  ELF      the GNU build ID (as tools/ci/payload.py check-core of OpenMS-MetaProSIP and
+           cmake/stage_artifact.cmake of OpenMS-Distribution use on Linux)
   Mach-O   the LC_UUID of each architecture (code signing keeps it)
   PE       the TimeDateStamp and SizeOfImage of the image (the key of a symbol server;
            Authenticode signing keeps both), and the GUID and age of its CodeView
            (PDB) record if it has one
-Exit code 1 if no core library is found or it has no identity.
+Exit code 1 if no core library is found or it has no identity (also when it is
+truncated or corrupt: a file that is not what its header says gives no identity, and
+reading it takes time linear in its size).
 
 Only reads the files (no tool of the platform needed, no code of them run).
 """
@@ -43,6 +46,11 @@ def elf_id(data):
     else:
         phoff, = struct.unpack_from(end + "I", data, 0x1C)
         phentsize, phnum = struct.unpack_from(end + "HH", data, 0x2A)
+    if phentsize < (56 if cls == 2 else 32) or phnum == 0xFFFF:  # Phdr size; PN_XNUM
+        return None
+    # the notes of a real library lie in the file, once each: never scan more bytes
+    # than the file has (a corrupt header could make the segments overlap)
+    budget = len(data)
     for i in range(phnum):
         ph = phoff + i * phentsize
         p_type, = struct.unpack_from(end + "I", data, ph)
@@ -54,7 +62,10 @@ def elf_id(data):
         else:
             offset, = struct.unpack_from(end + "I", data, ph + 4)
             size, = struct.unpack_from(end + "I", data, ph + 16)
-        pos, stop = offset, offset + size
+        pos, stop = offset, min(offset + size, len(data))
+        budget -= max(stop - pos, 0)
+        if budget < 0:
+            return None
         while pos + 12 <= stop:
             namesz, descsz, n_type = struct.unpack_from(end + "III", data, pos)
             name_at = pos + 12
@@ -158,8 +169,8 @@ def build_id(path):
         if data[:2] == b"MZ":
             return pe_id(data)
         return macho_id(data)
-    except struct.error:  # truncated or not what its header says
-        return None
+    except (struct.error, IndexError, OverflowError, ValueError):
+        return None  # truncated or not what its header says
 
 
 def main():
