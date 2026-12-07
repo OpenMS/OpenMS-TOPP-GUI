@@ -22,9 +22,10 @@ ones:
   PE       the TimeDateStamp and SizeOfImage of the image (the key of a symbol server;
            Authenticode signing keeps both), and the GUID and age of its CodeView
            (PDB) record if it has one
-Exit code 1 if no core library is found or it has no identity (also when it is
-truncated or corrupt: a file that is not what its header says gives no identity, and
-reading it takes time linear in its size).
+Exit code 1 if no core library is found or it has no identity. Only the headers and the
+note or load command that hold the identity are read, in time linear in the file size: a
+file in which they cannot be read, or do not fit, gives no identity; the rest of the file
+is not checked.
 
 Only reads the files (no tool of the platform needed, no code of them run).
 """
@@ -70,7 +71,9 @@ def elf_id(data):
             namesz, descsz, n_type = struct.unpack_from(end + "III", data, pos)
             name_at = pos + 12
             desc_at = name_at + ((namesz + 3) & ~3)
-            if n_type == 3 and data[name_at:name_at + namesz] == b"GNU\0":  # NT_GNU_BUILD_ID
+            if n_type == 3 and namesz == 4 and data[name_at:name_at + 4] == b"GNU\0":  # NT_GNU_BUILD_ID
+                if descsz == 0 or desc_at + descsz > stop:
+                    return None
                 return "build-id:" + data[desc_at:desc_at + descsz].hex()
             pos = desc_at + ((descsz + 3) & ~3)
     return None
@@ -93,6 +96,8 @@ def macho_uuid(data, offset):
     for _ in range(ncmds):
         cmd, cmdsize = struct.unpack_from(end + "II", data, pos)
         if cmd == 0x1B:  # LC_UUID
+            if cmdsize < 24 or pos + 24 > len(data):
+                return None
             return data[pos + 8:pos + 24].hex()
         if cmdsize < 8:
             return None

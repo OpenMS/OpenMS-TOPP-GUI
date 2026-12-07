@@ -78,12 +78,18 @@ on:
       - 'cmake/Windows/**'
       # packaging code outside those (test.yml builds without a PACKAGE_TYPE and runs none
       # of it): the macOS app bundles, the component plist of productbuild, the licences
-      # and notices of the packages, the CPack resource files
+      # and notices of the packages, the CPack resource files and the licence the
+      # installers show, and the two CMakeLists.txt with packaging-only blocks (the
+      # package dispatcher, signing and NO_WEBENGINE_WIDGETS; the Qt plugins and qt.conf
+      # of the pkg and of Windows)
       - 'src/openms_gui/add_mac_bundle.cmake'
       - 'cmake/generate_applications_component_plist.cmake'
       - 'cmake/third_party_*.cmake'
       - 'cmake/third_party_licenses/**'
       - 'cmake/OpenMSPackage*.txt'
+      - 'License.txt'
+      - 'CMakeLists.txt'
+      - 'src/openms_gui/CMakeLists.txt'
       # the core (installer_file/installer_url, the check of SDK and installation), the
       # build and its dependencies (NSIS on Windows)
       - '.github/actions/**'
