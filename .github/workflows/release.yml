@@ -15,10 +15,14 @@ name: "Release"
 # date of this run.
 #
 # Next to each package goes its record, <package>.json: the package's sha256 and the
-# OpenMS installer (file, URL, sha256) whose SDK it was built against. The smoke test
+# OpenMS installer (file, URL, sha256) whose SDK it was built against (the openms-core
+# action checks that the SDK and the installed core are one build). The smoke test
 # installs exactly that OpenMS installer, and the bundles of OpenMS-Distribution combine
 # a package only with it: a folder can hold a later build of the core of the same day
-# under the same name. A package built against a core built from source has no record.
+# under the same name. A package built against a core built from source has a record
+# without an OpenMS installer (core.installer null, the commit of the core instead): it
+# replaces the record of an earlier package of the same name in the archive folder, and
+# the bundles leave such a package out.
 #
 # A pull request that changes the packaging runs everything but the uploads and the
 # release against the latest nightly (nightly/latest), so the packages are built and
@@ -72,12 +76,20 @@ on:
       - 'cmake/Modules/CPack*'
       - 'cmake/MacOSX/**'
       - 'cmake/Windows/**'
+      # the core (installer_file/installer_url, the check of SDK and installation), the
+      # build and its dependencies (NSIS on Windows)
+      - '.github/actions/**'
+      - 'tools/ci/deps-*.sh'
 
 permissions:
   contents: read
 
+# Cancel superseded runs of a pull request. A literal prefix, not github.workflow: called
+# from nightly.yml, github.workflow and github.run_id are the caller's, and test.yml's
+# group would then be the same string, which would make the two jobs of one nightly run
+# wait for each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  group: release-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -417,32 +429,40 @@ jobs:
           CORE_INSTALLER: ${{ steps.core.outputs.installer_file }}
           CORE_URL: ${{ steps.core.outputs.installer_url }}
           CORE_FULLSTRING: ${{ steps.core.outputs.version_fullstring }}
+          CORE_COMMIT: ${{ steps.core.outputs.commit }}
           TOOL_COMMIT: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          if [[ -z "$CORE_INSTALLER" ]]; then
-            echo "::notice::The core was built from source: the packages have no record of an OpenMS installer."
-            exit 0
-          fi
           # (from stdin: sha256sum escapes a file name with a backslash in its output)
           sha256() {
             if command -v sha256sum >/dev/null; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d ' ' -f 1
           }
-          core_sha256=$(sha256 "$CORE_INSTALLER")
+          if [[ -n "$CORE_INSTALLER" ]]; then
+            if [[ ! -f "$CORE_INSTALLER" ]]; then
+              echo >&2 "ERROR: the OpenMS installer of this build ('$CORE_INSTALLER') is not there to record"
+              exit 1
+            fi
+            core=$(jq -n --arg fullstring "$CORE_FULLSTRING" --arg file "${CORE_URL##*/}" \
+              --arg url "$CORE_URL" --arg sha256 "$(sha256 "$CORE_INSTALLER")" \
+              '{fullstring: $fullstring, installer: {file: $file, url: $url, sha256: $sha256}}')
+          else
+            # Built from source: no OpenMS installer the package goes with. The record
+            # still replaces one of an earlier package of the same name (see the header).
+            echo "::notice::The core was built from source: the records name no OpenMS installer (core.installer null)."
+            core=$(jq -n --arg fullstring "$CORE_FULLSTRING" --arg commit "$CORE_COMMIT" \
+              '{fullstring: $fullstring, commit: $commit, installer: null}')
+          fi
           found=false
           for package in "build/$PRESET"/OpenMS-GUI-*.exe "build/$PRESET"/OpenMS-GUI-*.pkg "build/$PRESET"/OpenMS-GUI-*.deb; do
             [[ -f "$package" ]] || continue
             found=true
             jq -n \
-              --arg file "${package##*/}" --arg sha256 "$(sha256 "$package")" \
-              --arg core_fullstring "$CORE_FULLSTRING" --arg core_file "${CORE_URL##*/}" \
-              --arg core_url "$CORE_URL" --arg core_sha256 "$core_sha256" \
+              --arg file "${package##*/}" --arg sha256 "$(sha256 "$package")" --argjson core "$core" \
               --arg repository "$GITHUB_REPOSITORY" --arg commit "$TOOL_COMMIT" --arg run "$RUN_URL" \
               '{format: 1,
                 installer: {file: $file, sha256: $sha256},
-                core: {fullstring: $core_fullstring,
-                       installer: {file: $core_file, url: $core_url, sha256: $core_sha256}},
+                core: $core,
                 tool: {repository: $repository, commit: $commit},
                 run: $run}' >"$package.json"
             cat "$package.json"
@@ -491,8 +511,8 @@ jobs:
           path: ${{ runner.temp }}/gui-package
 
       # The OpenMS installer the package was built with (its record, see the header):
-      # the same folder and, checked below, the same build. Without a record (a core
-      # built from source), the folder of this run's version.
+      # the same folder and, checked below, the same build. A record without one (a core
+      # built from source): the folder of this run's version.
       - name: Read the Record of the Package
         id: record
         shell: bash
@@ -500,16 +520,20 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          record=$(find "$RUNNER_TEMP/gui-package" -maxdepth 1 -name 'OpenMS-GUI-*.json' | head -n 1)
-          if [[ -z "$record" ]]; then
-            echo "::notice::The package has no record of an OpenMS installer; the smoke test takes the one of $VERSION."
+          record=$(find "$RUNNER_TEMP/gui-package" -maxdepth 1 -name 'OpenMS-GUI-*.json')
+          if [[ -z "$record" || "$record" == *$'\n'* ]]; then
+            echo >&2 "ERROR: expected the record of one package, found: ${record:-none}"
+            exit 1
+          fi
+          cat "$record"
+          if [[ "$(jq -r '.core.installer == null' "$record" | tr -d '\r')" == true ]]; then
+            echo "::notice::The package was built against a core built from source; the smoke test takes the OpenMS installer of $VERSION."
             {
               echo "folder=$VERSION"
               echo "core_sha256="
             } | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
-          cat "$record"
           url=$(jq -r .core.installer.url "$record" | tr -d '\r')
           folder=${url%/*}
           folder=${folder##*/}
