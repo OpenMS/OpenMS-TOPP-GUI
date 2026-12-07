@@ -96,6 +96,16 @@ outputs:
   commit:
     description: "source: the OpenMS commit the core was built from"
     value: ${{ steps.source-result.outputs.commit || steps.sdk-result.outputs.commit }}
+  installer_file:
+    description: >-
+      sdk: the downloaded OpenMS installer, for recording which build of the core a
+      package was built or tested with (its sha256); empty in mode 'source'
+    value: ${{ steps.sdk-result.outputs.installer_file }}
+  installer_url:
+    description: >-
+      sdk: where the OpenMS installer was downloaded from, which names the folder of the
+      archive server ('latest' resolved); empty in mode 'source'
+    value: ${{ steps.sdk-result.outputs.installer_url }}
 
 runs:
   using: "composite"
@@ -549,6 +559,9 @@ runs:
         SDK_DIR: ${{ steps.sdk-extract.outputs.sdk_dir }}
         INSTALL_DIR: ${{ steps.install-linux.outputs.install_dir }}${{ steps.install-macos.outputs.install_dir }}${{ steps.install-windows.outputs.install_dir }}
         FULLSTRING: ${{ steps.sdk-resolve.outputs.version_fullstring }}
+        DOWNLOAD_DIR: ${{ steps.setup.outputs.download_dir }}
+        INSTALLER_NAME: ${{ steps.sdk-resolve.outputs.installer_name }}
+        INSTALLER_URL: ${{ steps.sdk-resolve.outputs.installer_url }}
       run: |
         set -euo pipefail
         bin_dir="$INSTALL_DIR/bin"
@@ -568,4 +581,6 @@ runs:
           echo "version_fullstring=$FULLSTRING"
           echo "install_dir=$INSTALL_DIR"
           echo "commit="
+          echo "installer_file=$DOWNLOAD_DIR/$INSTALLER_NAME"
+          echo "installer_url=$INSTALLER_URL"
         } >>"$GITHUB_OUTPUT"
