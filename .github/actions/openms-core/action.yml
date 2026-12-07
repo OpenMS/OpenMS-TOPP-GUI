@@ -374,7 +374,8 @@ runs:
         rm -rf "$CORE_DIR/install"
         for component in library library_cli \
                          headers OpenMS_headers OpenMS_CLI_headers OpenSwathAlgo_headers thirdparty_headers \
-                         cmake cmake_cli share examples Applications; do
+                         cmake cmake_cli share examples Applications \
+                         OpenMSTestFramework OpenMSTestFramework_headers cmake_testframework; do
           cmake --install "$BUILD_DIR" --component "$component"
         done
 

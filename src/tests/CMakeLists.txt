@@ -120,8 +120,16 @@ unset(_gui_tools_in_registry)
 #------------------------------------------------------------------------------
 # Class tests
 if(ENABLE_CLASS_TESTING)
-  ## the class-test framework (not shipped by the OpenMS installation)
-  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../testframework ${CMAKE_CURRENT_BINARY_DIR}/testframework)
+  ## The class-test framework comes with the OpenMS core (package component
+  ## TestFramework, cmake/find_openms.cmake). Refused rather than left out: a missing
+  ## framework would otherwise drop every class test without anyone noticing.
+  if(NOT OpenMS_TestFramework_FOUND OR NOT TARGET OpenMS::OpenMSTestSupport)
+    message(FATAL_ERROR "The class tests (ENABLE_CLASS_TESTING) need the class-test framework of the "
+            "OpenMS core, which the installation in ${OpenMS_DIR} does not include. Use the OpenMS SDK "
+            "or a full `cmake --install` of OpenMS, install its components OpenMSTestFramework, "
+            "OpenMSTestFramework_headers and cmake_testframework, or configure with "
+            "-DENABLE_CLASS_TESTING=OFF.")
+  endif()
   add_subdirectory(class_tests)
 endif()
 
