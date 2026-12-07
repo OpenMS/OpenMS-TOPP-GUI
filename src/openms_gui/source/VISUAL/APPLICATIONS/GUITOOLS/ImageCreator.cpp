@@ -7,6 +7,7 @@
 // --------------------------------------------------------------------------
 
 #include <OpenMS/APPLICATIONS/TOPPBase.h>
+#include <OpenMS/VISUAL/MISC/GUIHelpers.h>
 #include <OpenMS/VISUAL/MISC/Qt5Port.h>
 
 #include <OpenMS/FORMAT/FileHandler.h>
@@ -58,6 +59,13 @@ public:
              "Transforms an LC-MS map into an image."), 
     out_formats_({"png", "jpg", "bmp", "tiff", "ppm"}) // all in lower case!
   {
+  }
+
+  /// Documented in the documentation of the GUI layer (html-gui/), not in that of OpenMS
+  /// (the default of TOPPBase).
+  std::string getDocumentationURL() const override
+  {
+    return GUIHelpers::onlineDocumentationURL("html-gui/TOPP_ImageCreator.html");
   }
 
 protected:

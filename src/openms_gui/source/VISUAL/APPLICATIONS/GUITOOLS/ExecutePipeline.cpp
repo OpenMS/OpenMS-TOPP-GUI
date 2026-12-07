@@ -14,6 +14,7 @@
 #include <OpenMS/DATASTRUCTURES/ListUtils.h>
 #include <OpenMS/DATASTRUCTURES/StringUtils.h>
 #include <OpenMS/VISUAL/TOPPASResources.h>
+#include <OpenMS/VISUAL/MISC/GUIHelpers.h>
 #include <OpenMS/VISUAL/MISC/Qt5Port.h>
 
 #include <QApplication>
@@ -78,6 +79,13 @@ public:
     TOPPBase("ExecutePipeline",
              "Executes workflows created by TOPPAS.")
   {
+  }
+
+  /// Documented in the documentation of the GUI layer (html-gui/), not in that of OpenMS
+  /// (the default of TOPPBase).
+  std::string getDocumentationURL() const override
+  {
+    return GUIHelpers::onlineDocumentationURL("html-gui/TOPP_ExecutePipeline.html");
   }
 
 protected:

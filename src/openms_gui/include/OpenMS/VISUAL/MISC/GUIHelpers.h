@@ -57,6 +57,12 @@ namespace OpenMS
     /// Will show a message box on failure
     OPENMS_GUI_DLLAPI void openURL(const QString& target);
 
+    /// The online documentation of this version on the OpenMS web server: @p path relative to the
+    /// documentation folder of the version, which has the html/ of OpenMS and the html-gui/ of the
+    /// GUI layer (release/X.Y.Z, or nightly/latest for a development version), e.g.
+    /// "html-gui/TOPP_ExecutePipeline.html".
+    OPENMS_GUI_DLLAPI std::string onlineDocumentationURL(const std::string& path);
+
     /**
        @brief draw a multi-line text at coordinates XY using a specific font and color
 
