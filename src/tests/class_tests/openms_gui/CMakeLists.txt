@@ -21,7 +21,9 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 #------------------------------------------------------------------------------
-# disable optimization for tests for gcc like compilers (as OpenMSTestSupport does)
+# disable optimization for tests for gcc like compilers; this also drops NDEBUG. The test
+# setup that OpenMS::OpenMSTestSupport compiles into each test gets the same flags, so
+# NDEBUG-dependent code (OPENMS_ASSERTIONS) agrees between the two.
 if(CMAKE_COMPILER_IS_INTELCXX OR CMAKE_COMPILER_IS_GNUCXX OR CMAKE_COMPILER_IS_CLANG)
   set(CMAKE_CXX_FLAGS_RELEASE "-O0")
 endif()
@@ -33,7 +35,7 @@ add_dependencies(VISUAL_TEST ${visual_executables_list})
 
 foreach(_class_test ${visual_executables_list})
   add_executable(${_class_test} source/${_class_test}.cpp)
-  target_link_libraries(${_class_test} PRIVATE OpenMSTestSupport OpenMS_GUI)
+  target_link_libraries(${_class_test} PRIVATE OpenMS::OpenMSTestSupport OpenMS_GUI)
   openms_add_executable_compiler_flags(${_class_test})
   add_test(NAME ${_class_test} COMMAND ${_class_test})
 endforeach()
@@ -57,13 +59,13 @@ if(HAS_XSERVER)
     # the header is listed as a source file too, so automoc sees its Q_OBJECT
     add_executable(${_gui_test} source/GUI/${_gui_test}.cpp ${CMAKE_CURRENT_SOURCE_DIR}/include/GUI/${_gui_test}.h)
     target_include_directories(${_gui_test} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/GUI)
-    target_link_libraries(${_gui_test} PRIVATE OpenMSTestSupport OpenMS_GUI Qt6::Test)
+    target_link_libraries(${_gui_test} PRIVATE OpenMS::OpenMSTestSupport OpenMS_GUI Qt6::Test)
     openms_add_executable_compiler_flags(${_gui_test})
   endforeach()
 
   ## a class test that needs a display: QApplicationTOPP is a QApplication
   add_executable(QApplicationTOPP_test source/QApplicationTOPP_test.cpp)
-  target_link_libraries(QApplicationTOPP_test PRIVATE OpenMSTestSupport OpenMS_GUI)
+  target_link_libraries(QApplicationTOPP_test PRIVATE OpenMS::OpenMSTestSupport OpenMS_GUI)
   openms_add_executable_compiler_flags(QApplicationTOPP_test)
   list(APPEND GUI_executables_list QApplicationTOPP_test)
 

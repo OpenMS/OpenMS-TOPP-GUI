@@ -9,7 +9,9 @@
 #------------------------------------------------------------------------------
 # The dependencies of the GUI layer:
 #   - the installed OpenMS core with its CLI layer (OpenMS::OpenMS, OpenMS::OpenMS_CLI),
-#     of exactly the version of this repository: the GUI is compiled against its headers
+#     of exactly the version of this repository: the GUI is compiled against its headers;
+#     for the class tests also its class-test framework (component TestFramework:
+#     OpenMS::OpenMSTestSupport), which the SDK and a full `cmake --install` of OpenMS ship
 #   - Qt 6
 # Point CMAKE_PREFIX_PATH (or OpenMS_DIR) at the OpenMS installation, e.g. the OpenMS SDK.
 #------------------------------------------------------------------------------
@@ -17,7 +19,8 @@
 ## An OpenMS whose prefix already holds an installed GUI layer would load its targets
 ## (OpenMS::OpenMS_GUI) as well; this build provides that target itself.
 set(OpenMS_IGNORE_GUI_LAYER TRUE)
-find_package(OpenMS ${OPENMS_PACKAGE_VERSION} EXACT CONFIG REQUIRED COMPONENTS CLI)
+find_package(OpenMS ${OPENMS_PACKAGE_VERSION} EXACT CONFIG REQUIRED COMPONENTS CLI
+             OPTIONAL_COMPONENTS TestFramework)
 
 ## The CLI component includes the TOPP tool macros of OpenMS (OpenMSToolMacros.cmake:
 ## openms_reset_topp_tools(), openms_topp_tool(), openms_write_tool_registry()), with which
