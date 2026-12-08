@@ -13,6 +13,20 @@ name: "Release"
 # (release/X.Y.Z, or nightly/<date>). The date is the input core_version when given
 # (nightly.yml passes the date of the OpenMS nightly that started it), otherwise the
 # date of this run.
+#
+# Next to each package goes its record, <package>.json: the package's sha256 and the
+# OpenMS installer (file, URL, sha256) whose SDK it was built against (the openms-core
+# action checks that the SDK and the installed core are one build). The smoke test
+# installs exactly that OpenMS installer, and the bundles of OpenMS-Distribution combine
+# a package only with it: a folder can hold a later build of the core of the same day
+# under the same name. A package built against a core built from source has a record
+# without an OpenMS installer (core.installer null, the commit of the core instead): it
+# replaces the record of an earlier package of the same name in the archive folder, and
+# the bundles leave such a package out.
+#
+# A pull request that changes the packaging runs everything but the uploads and the
+# release against the latest nightly (nightly/latest), so the packages are built and
+# smoke tested before they are merged.
 on:
   workflow_dispatch:
     inputs:
@@ -53,9 +67,44 @@ on:
   push:
     tags:
       - 'v[0-9]*'
+  # a dry run (never deploys, see "Choose the OpenMS Core")
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'cmake/package_*.cmake'
+      - 'cmake/cpack_*.cmake'
+      - 'cmake/Modules/CPack*'
+      - 'cmake/MacOSX/**'
+      - 'cmake/Windows/**'
+      # packaging code outside those (test.yml builds without a PACKAGE_TYPE and runs none
+      # of it): the macOS app bundles, the component plist of productbuild, the licences
+      # and notices of the packages, the CPack resource files and the licence the
+      # installers show, and the two CMakeLists.txt with packaging-only blocks (the
+      # package dispatcher, signing and NO_WEBENGINE_WIDGETS; the Qt plugins and qt.conf
+      # of the pkg and of Windows)
+      - 'src/openms_gui/add_mac_bundle.cmake'
+      - 'cmake/generate_applications_component_plist.cmake'
+      - 'cmake/third_party_*.cmake'
+      - 'cmake/third_party_licenses/**'
+      - 'cmake/OpenMSPackage*.txt'
+      - 'License.txt'
+      - 'CMakeLists.txt'
+      - 'src/openms_gui/CMakeLists.txt'
+      # the core (installer_file/installer_url, the check of SDK and installation), the
+      # build and its dependencies (NSIS on Windows)
+      - '.github/actions/**'
+      - 'tools/ci/deps-*.sh'
 
 permissions:
   contents: read
+
+# Cancel superseded runs of a pull request. A literal prefix, not github.workflow: called
+# from nightly.yml, github.workflow and github.run_id are the caller's, and test.yml's
+# group would then be the same string, which would make the two jobs of one nightly run
+# wait for each other.
+concurrency:
+  group: release-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   version:
@@ -63,8 +112,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       has_version: ${{ steps.version.outputs.has_version }}
-      version: ${{ steps.nightly.outputs.version || steps.version.outputs.version }}
-      version_name: ${{ steps.nightly.outputs.name || steps.version.outputs.name }}
+      version: ${{ steps.pull-request.outputs.version || steps.nightly.outputs.version || steps.version.outputs.version }}
+      version_name: ${{ steps.pull-request.outputs.name || steps.nightly.outputs.name || steps.version.outputs.name }}
       version_type: ${{ steps.version.outputs.type }}
       core_ref: ${{ steps.core.outputs.ref }}
       core_channel: ${{ steps.core.outputs.channel }}
@@ -102,6 +151,23 @@ jobs:
             echo "name=nightly-$CORE_VERSION"
           } | tee -a "$GITHUB_OUTPUT"
 
+      # A pull request: the newest complete nightly, whatever its date
+      - name: Take the Latest Nightly
+        id: pull-request
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          TYPE: ${{ steps.version.outputs.type }}
+        run: |
+          if [[ "$TYPE" != nightly ]]; then
+            echo >&2 "ERROR: a pull request builds on the latest nightly, this is a build of type '$TYPE'"
+            exit 1
+          fi
+          {
+            echo "version=latest"
+            echo "name=nightly-latest"
+          } | tee -a "$GITHUB_OUTPUT"
+
       - name: Choose the OpenMS Core
         id: core
         shell: bash
@@ -120,7 +186,8 @@ jobs:
               CORE_REF=nightly
             fi
           fi
-          # a push of a tag always deploys; otherwise the input decides
+          # a push of a tag always deploys; otherwise the input decides (a pull request
+          # has none: it never deploys)
           if [[ "$EVENT" == push || "$DEPLOY" == true ]]; then
             deploy=true
           else
@@ -181,6 +248,23 @@ jobs:
           ssh_port: ${{ secrets.ARCHIVE_RRSYNC_PORT }}
           ssh_user: ${{ secrets.ARCHIVE_RRSYNC_USER }}
 
+      # The OpenMS installer has the tag file of its documentation (the SDK has none). The
+      # location '../html' is relative to html-gui: the OpenMS documentation of the same
+      # folder on the archive server, and share/doc/html of an installation.
+      - name: Find the Tag File of the Core Documentation
+        id: tagfile
+        shell: bash
+        env:
+          INSTALL_DIR: ${{ steps.core.outputs.install_dir }}
+        run: |
+          tagfile="$INSTALL_DIR/share/doc/OpenMS.tag"
+          if [[ -n "$INSTALL_DIR" && -f "$tagfile" ]]; then
+            echo "cmake_args=-DOPENMS_DOXYGEN_TAGFILE=$tagfile=../html" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No $tagfile: the GUI documentation is built without links into the OpenMS documentation."
+            echo "cmake_args=" >>"$GITHUB_OUTPUT"
+          fi
+
       - name: Build and Test the GUI Layer
         id: build
         uses: ./.github/actions/build
@@ -191,7 +275,9 @@ jobs:
           examples_dir: ${{ steps.core.outputs.examples_dir }}
           core_version_fullstring: ${{ steps.core.outputs.version_fullstring }}
           # the packages include the documentation of the GUI tools (component doc_gui)
-          cmake_args: -DENABLE_DOCS=ON
+          cmake_args: |
+            -DENABLE_DOCS=ON
+            ${{ steps.tagfile.outputs.cmake_args }}
 
       # A failure here does not stop the release: the packages are then made without
       # the documentation (component doc_gui installs only what was built).
@@ -348,6 +434,58 @@ jobs:
           pkgutil --check-signature "$PKG_FILE" || echo "Warning: pkgutil verification returned non-zero"
           spctl -a -vvv -t install "$PKG_FILE" || echo "Warning: spctl assessment returned non-zero"
 
+      # The build of the core the packages go with (see the header). After notarizing,
+      # which staples the ticket into the package.
+      - name: Record the Core of the Packages
+        shell: bash
+        env:
+          PRESET: ${{ steps.build.outputs.preset }}
+          CORE_INSTALLER: ${{ steps.core.outputs.installer_file }}
+          CORE_URL: ${{ steps.core.outputs.installer_url }}
+          CORE_FULLSTRING: ${{ steps.core.outputs.version_fullstring }}
+          CORE_COMMIT: ${{ steps.core.outputs.commit }}
+          TOOL_COMMIT: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # (from stdin: sha256sum escapes a file name with a backslash in its output)
+          sha256() {
+            if command -v sha256sum >/dev/null; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d ' ' -f 1
+          }
+          if [[ -n "$CORE_INSTALLER" ]]; then
+            if [[ ! -f "$CORE_INSTALLER" ]]; then
+              echo >&2 "ERROR: the OpenMS installer of this build ('$CORE_INSTALLER') is not there to record"
+              exit 1
+            fi
+            core=$(jq -n --arg fullstring "$CORE_FULLSTRING" --arg file "${CORE_URL##*/}" \
+              --arg url "$CORE_URL" --arg sha256 "$(sha256 "$CORE_INSTALLER")" \
+              '{fullstring: $fullstring, installer: {file: $file, url: $url, sha256: $sha256}}')
+          else
+            # Built from source: no OpenMS installer the package goes with. The record
+            # still replaces one of an earlier package of the same name (see the header).
+            echo "::notice::The core was built from source: the records name no OpenMS installer (core.installer null)."
+            core=$(jq -n --arg fullstring "$CORE_FULLSTRING" --arg commit "$CORE_COMMIT" \
+              '{fullstring: $fullstring, commit: $commit, installer: null}')
+          fi
+          found=false
+          for package in "build/$PRESET"/OpenMS-GUI-*.exe "build/$PRESET"/OpenMS-GUI-*.pkg "build/$PRESET"/OpenMS-GUI-*.deb; do
+            [[ -f "$package" ]] || continue
+            found=true
+            jq -n \
+              --arg file "${package##*/}" --arg sha256 "$(sha256 "$package")" --argjson core "$core" \
+              --arg repository "$GITHUB_REPOSITORY" --arg commit "$TOOL_COMMIT" --arg run "$RUN_URL" \
+              '{format: 1,
+                installer: {file: $file, sha256: $sha256},
+                core: $core,
+                tool: {repository: $repository, commit: $commit},
+                run: $run}' >"$package.json"
+            cat "$package.json"
+          done
+          if [[ "$found" != true ]]; then
+            echo >&2 "ERROR: no package in build/$PRESET to record"
+            exit 1
+          fi
+
       - name: Upload Packages as Artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -357,6 +495,7 @@ jobs:
             ${{ github.workspace }}/build/${{ steps.build.outputs.preset }}/OpenMS-GUI-*.exe
             ${{ github.workspace }}/build/${{ steps.build.outputs.preset }}/OpenMS-GUI-*.deb
             ${{ github.workspace }}/build/${{ steps.build.outputs.preset }}/OpenMS-GUI-*.pkg
+            ${{ github.workspace }}/build/${{ steps.build.outputs.preset }}/OpenMS-GUI-*.json
 
   # Installs each package the way users do: the OpenMS installer of the same
   # version first, then the GUI package into its installation, and starts the GUI
@@ -385,6 +524,38 @@ jobs:
           name: ${{ format('installer-{0}-{1}-{2}', needs.version.outputs.version_name, runner.os, runner.arch) }}
           path: ${{ runner.temp }}/gui-package
 
+      # The OpenMS installer the package was built with (its record, see the header):
+      # the same folder and, checked below, the same build. A record without one (a core
+      # built from source): the folder of this run's version.
+      - name: Read the Record of the Package
+        id: record
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          record=$(find "$RUNNER_TEMP/gui-package" -maxdepth 1 -name 'OpenMS-GUI-*.json')
+          if [[ -z "$record" || "$record" == *$'\n'* ]]; then
+            echo >&2 "ERROR: expected the record of one package, found: ${record:-none}"
+            exit 1
+          fi
+          cat "$record"
+          if [[ "$(jq -r '.core.installer == null' "$record" | tr -d '\r')" == true ]]; then
+            echo "::notice::The package was built against a core built from source; the smoke test takes the OpenMS installer of $VERSION."
+            {
+              echo "folder=$VERSION"
+              echo "core_sha256="
+            } | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          url=$(jq -r .core.installer.url "$record" | tr -d '\r')
+          folder=${url%/*}
+          folder=${folder##*/}
+          {
+            echo "folder=$folder"
+            echo "core_sha256=$(jq -r .core.installer.sha256 "$record" | tr -d '\r')"
+          } | tee -a "$GITHUB_OUTPUT"
+
       - name: Install the OpenMS Installer
         id: core
         uses: ./.github/actions/openms-core
@@ -392,7 +563,27 @@ jobs:
           mode: sdk
           sdk: "false"
           channel: ${{ needs.version.outputs.core_channel }}
-          version: ${{ needs.version.outputs.version }}
+          version: ${{ steps.record.outputs.folder }}
+
+      # The folder may hold a later build of the same day under the same name by now
+      - name: Check the Build of the Core
+        if: steps.record.outputs.core_sha256 != ''
+        shell: bash
+        env:
+          CORE_INSTALLER: ${{ steps.core.outputs.installer_file }}
+          EXPECTED: ${{ steps.record.outputs.core_sha256 }}
+        run: |
+          set -euo pipefail
+          if command -v sha256sum >/dev/null; then
+            actual=$(sha256sum <"$CORE_INSTALLER" | cut -d ' ' -f 1)
+          else
+            actual=$(shasum -a 256 <"$CORE_INSTALLER" | cut -d ' ' -f 1)
+          fi
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo >&2 "ERROR: ${CORE_INSTALLER##*/} is another build of OpenMS (sha256 $actual) than the one the package was built against ($EXPECTED); the next run builds against the new one."
+            exit 1
+          fi
+          echo "${CORE_INSTALLER##*/} is the build of OpenMS the package was built against."
 
       # An OpenMS installer from before the split ships the GUI tools itself; the
       # GUI package cannot be installed on top of it.
@@ -472,6 +663,12 @@ jobs:
       - version
       - build-and-test
       - smoke-test
+    # One upload into a folder at a time: rsync writes the packages and their records one
+    # file after the other, and two runs uploading into the same folder at once could
+    # leave a package next to the record of the other run's package.
+    concurrency:
+      group: deploy-installer-${{ needs.version.outputs.version_type }}-${{ needs.version.outputs.version }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
         with:
@@ -600,4 +797,8 @@ jobs:
           name: Release ${{ needs.version.outputs.version }}
           body_path: release-notes.txt
           make_latest: true
-          files: downloads/*
+          # the packages (their records stay on the archive server)
+          files: |
+            downloads/*.exe
+            downloads/*.pkg
+            downloads/*.deb

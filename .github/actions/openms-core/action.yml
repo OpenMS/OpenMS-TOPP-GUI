@@ -96,6 +96,16 @@ outputs:
   commit:
     description: "source: the OpenMS commit the core was built from"
     value: ${{ steps.source-result.outputs.commit || steps.sdk-result.outputs.commit }}
+  installer_file:
+    description: >-
+      sdk: the downloaded OpenMS installer, for recording which build of the core a
+      package was built or tested with (its sha256); empty in mode 'source'
+    value: ${{ steps.sdk-result.outputs.installer_file }}
+  installer_url:
+    description: >-
+      sdk: where the OpenMS installer was downloaded from, which names the folder of the
+      archive server ('latest' resolved); empty in mode 'source'
+    value: ${{ steps.sdk-result.outputs.installer_url }}
 
 runs:
   using: "composite"
@@ -486,7 +496,10 @@ runs:
         # The SDK and the installer must come from one build of OpenMS: the GUI layer is
         # compiled against the SDK and run against the installer. A folder of the archive
         # can hold both from different builds while a later run of the same day is
-        # uploading. The SDK's CMake package names its full version string.
+        # uploading. A first check here, the full version string the SDK's CMake package
+        # names (another version, or an OpenMS from before 3.7); the same day gives the
+        # same string, so 'Describe the Core (sdk)' compares the core libraries of the SDK
+        # and the installation once it is installed.
         sdk_fullstring=$(sed -n 's/^set(OpenMS_VERSION_FULLSTRING "\(.*\)")[[:space:]]*$/\1/p' \
           "$sdk_dir/lib/cmake/OpenMS/OpenMSConfig.cmake" "$sdk_dir/CMake/OpenMSConfig.cmake" 2>/dev/null | head -n 1 || true)
         if [[ -z "$sdk_fullstring" ]]; then
@@ -550,6 +563,9 @@ runs:
         SDK_DIR: ${{ steps.sdk-extract.outputs.sdk_dir }}
         INSTALL_DIR: ${{ steps.install-linux.outputs.install_dir }}${{ steps.install-macos.outputs.install_dir }}${{ steps.install-windows.outputs.install_dir }}
         FULLSTRING: ${{ steps.sdk-resolve.outputs.version_fullstring }}
+        DOWNLOAD_DIR: ${{ steps.setup.outputs.download_dir }}
+        INSTALLER_NAME: ${{ steps.sdk-resolve.outputs.installer_name }}
+        INSTALLER_URL: ${{ steps.sdk-resolve.outputs.installer_url }}
       run: |
         set -euo pipefail
         bin_dir="$INSTALL_DIR/bin"
@@ -561,6 +577,26 @@ runs:
           # the core's DLLs for the TOPP tools and the tests
           cygpath -w "$bin_dir" >>"$GITHUB_PATH"
         fi
+        if [[ -n "$SDK_DIR" ]]; then
+          # The SDK and the installation must be one build of OpenMS (see 'Extract the
+          # SDK'): the identity of its core library is fixed when it is linked (GNU build
+          # ID, LC_UUID, PE time stamp and size) and the same in the SDK and the installer
+          # of one build, different in two builds of the same day. The packages record
+          # the installer for that reason (release.yml).
+          python=python3
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            python=python
+          fi
+          sdk_id=$("$python" -I "$GITHUB_ACTION_PATH/core_build_id.py" "$SDK_DIR" | tr -d '\r')
+          installed_id=$("$python" -I "$GITHUB_ACTION_PATH/core_build_id.py" "$INSTALL_DIR" | tr -d '\r')
+          if [[ "$sdk_id" != "$installed_id" ]]; then
+            echo >&2 "ERROR: the SDK and the installer are two builds of OpenMS $FULLSTRING (an upload in progress?):"
+            echo >&2 "  SDK:          $sdk_id"
+            echo >&2 "  installation: $installed_id"
+            exit 1
+          fi
+          echo "The SDK and the installation are one build of OpenMS: $sdk_id"
+        fi
         echo "Using OpenMS $FULLSTRING: SDK ${SDK_DIR:-(none)}, installation $INSTALL_DIR"
         {
           echo "prefix_path=$SDK_DIR"
@@ -569,4 +605,6 @@ runs:
           echo "version_fullstring=$FULLSTRING"
           echo "install_dir=$INSTALL_DIR"
           echo "commit="
+          echo "installer_file=$DOWNLOAD_DIR/$INSTALLER_NAME"
+          echo "installer_url=$INSTALLER_URL"
         } >>"$GITHUB_OUTPUT"

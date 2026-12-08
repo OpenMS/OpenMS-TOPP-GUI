@@ -117,6 +117,18 @@ namespace OpenMS
     return true;
   }
 
+  std::string GUIHelpers::onlineDocumentationURL(const std::string& path)
+  {
+    // per release version; development versions use the latest nightly documentation (the
+    // same choice as TOPPBase::getDocumentationURL() of OpenMS for the html/ of a TOPP tool)
+    const VersionInfo::VersionDetails version = VersionInfo::getVersionStruct();
+    const std::string doc_version = version.pre_release_identifier.empty()
+                                    ? "release/" + std::to_string(version.version_major) + "." + std::to_string(version.version_minor) + "." +
+                                        std::to_string(version.version_patch)
+                                    : std::string("nightly/latest");
+    return "https://www.openms.de/doxygen/" + doc_version + "/" + path;
+  }
+
   void GUIHelpers::openURL(const QString& target)
   {
     QUrl url_target;
@@ -135,14 +147,9 @@ namespace OpenMS
       }
       catch (Exception::FileNotFound&)
       {
-        // Not installed locally: fall back to the online documentation. The archive has the same
-        // layout as an installation (html/ of OpenMS, html-gui/ of the GUI layer), per release
-        // version; development builds use the latest nightly documentation.
-        const VersionInfo::VersionDetails version = VersionInfo::getVersionStruct();
-        const QString doc_version = version.pre_release_identifier.empty()
-                                    ? QString("release/%1.%2.%3").arg(version.version_major).arg(version.version_minor).arg(version.version_patch)
-                                    : QString("nightly/latest");
-        url_target = QUrl(QString("https://archive.openms.de/openms/Documentation/%1/%2").arg(doc_version, target), QUrl::TolerantMode);
+        // Not installed locally: fall back to the online documentation, which has the same
+        // layout as an installation (html/ of OpenMS, html-gui/ of the GUI layer).
+        url_target = QUrl(toQString(onlineDocumentationURL(fromQString(target))), QUrl::TolerantMode);
       }
     }
     else
