@@ -32,6 +32,17 @@ if(NOT COMMAND openms_topp_tool)
           "includes them, e.g. a current OpenMS SDK.")
 endif()
 
+## The build settings of OpenMS (OpenMSBuildSettings.cmake, named by OPENMS_BUILD_SETTINGS_FILE):
+## the GUI layer is compiled against the OpenMS headers, so with the compiler minimums of OpenMS
+## (configuration stops on an older compiler) and its flags (openms_add_library_compiler_flags(),
+## openms_add_executable_compiler_flags()), and add_asan_to_target() for ADDRESS_SANITIZER.
+if(NOT OPENMS_BUILD_SETTINGS_FILE)
+  message(FATAL_ERROR "The OpenMS installation in ${OpenMS_DIR} does not provide its build settings "
+          "(OpenMSBuildSettings.cmake, install component cmake). Use an OpenMS installation that "
+          "includes them, e.g. a current OpenMS SDK.")
+endif()
+include("${OPENMS_BUILD_SETTINGS_FILE}")
+
 ## A core from before the split may have been built with its own GUI library. Its
 ## imported OpenMS::OpenMS_GUI would clash with the library built here, and its installed
 ## headers would compete with those of this source tree.
